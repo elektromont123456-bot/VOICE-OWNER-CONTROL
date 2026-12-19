@@ -1,28 +1,39 @@
 # VOICE OWNER CONTROL
 
-Android voice-control project. Current MVP baseline: Android foreground microphone service that continuously listens for the Russian wake phrase **«Треш 26»** using the device's installed speech-recognition provider.
+Android voice-control project. The app listens for the Russian wake phrase «Треш 26» and is being extended with owner-only hands-free navigation.
 
-## Current status
+## Current implementation
 
-- Android app module (Kotlin).
+- Kotlin Android application.
 - Foreground microphone service with persistent notification.
 - Runtime microphone and notification permission requests.
 - Russian wake phrase detection (ru-RU).
-- GitHub Actions builds a debug APK and uploads it as an artifact.
+- Accessibility bridge for Android navigation actions: Back, Home, Recents, Notifications, Quick Settings, scroll up and scroll down.
+- Accessibility service does not collect or store screen text or UI events.
+- Accessibility service is enabled explicitly by the user in Android Accessibility settings.
 
-## Important security limitation
+## Security status — commands remain locked
 
-**Wake-word detection is not speaker identification.** The current MVP does not yet contain a trained speaker-verification model, anti-replay/liveness detection, or a secure owner voice profile. Therefore it deliberately does not execute phone-control commands after hearing the wake phrase. Do not treat this build as owner-only or as a security/authentication product.
+**Wake-word detection is not speaker identification.** The project does not yet contain a trained speaker-verification model, owner enrollment, anti-replay/liveness checks, or a calibrated verification threshold.
 
-The next development stage must add an on-device speaker-embedding model, owner enrollment with multiple utterances, threshold calibration, replay/spoof resistance, and tests against other speakers before enabling command execution.
+The accessibility bridge checks a short-lived local owner-verification session named owner_verified_until before executing any command. No current code sets this session, so commands remain locked until real voice verification is implemented. Do not manually set this preference or treat this build as owner-authenticated.
+
+## Planned next stages
+
+1. Add on-device voice enrollment using several speech samples.
+2. Integrate and validate an on-device speaker-embedding model.
+3. Calibrate verification thresholds and add replay/spoof-resistance measures.
+4. Connect recognized commands to the accessibility bridge.
+5. Add app launching and supported system controls, respecting Android permissions and confirmation requirements.
 
 ## Android limitations
 
-- Android requires the user to grant microphone permission and start the microphone foreground service from the visible app.
+- Android requires microphone permission and a user-started microphone foreground service.
 - A persistent notification is shown while listening.
-- Speech recognition availability and offline behavior depend on the speech service installed on the device. This MVP may use a network-backed recognizer; it does not guarantee offline recognition.
-- Battery optimization and vendor-specific background restrictions can affect continuous listening.
+- Speech recognition availability and offline behavior depend on the speech service installed on the device. Offline recognition is not guaranteed.
+- Accessibility service must be explicitly enabled by the user in Android settings and is intended for assistive hands-free navigation.
 - Some system settings cannot be changed silently by third-party apps; Android may require a settings screen or explicit user action.
+- Continuous listening may be affected by battery optimization and device-vendor background restrictions.
 
 ## Build
 
