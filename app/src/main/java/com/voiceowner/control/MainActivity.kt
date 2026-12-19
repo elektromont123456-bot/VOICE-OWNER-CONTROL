@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -14,6 +16,16 @@ import android.widget.Toast
 class MainActivity : Activity() {
     private lateinit var status: TextView
     private val requestCode = 41
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshStatus = object : Runnable {
+        override fun run() {
+            if (::status.isInitialized) {
+                status.text = getSharedPreferences("voice_owner", MODE_PRIVATE)
+                    .getString("status", "Ожидание не запущено")
+            }
+            handler.postDelayed(this, 600)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,7 +44,7 @@ class MainActivity : Activity() {
         }
         val info = TextView(this).apply {
             textSize = 14f
-            text = "Кодовая фраза: «Треш 26»\n\nЭта первая сборка проверяет кодовую фразу и поддерживает фоновую службу. Проверка личности по тембру пока не подключена, поэтому команды телефона не выполняются. Не считайте обнаружение фразы подтверждением владельца."
+            text = "Кодовая фраза: «Треш 26»\n\nПриложение показывает, что именно распознал Android. Допускаются варианты «треш 26», «трэш 26» и «треш двадцать шесть». Проверка личности по тембру пока не подключена, поэтому команды телефона не выполняются."
         }
         val start = Button(this).apply {
             text = "Запустить ожидание"
@@ -78,6 +90,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        status.text = getSharedPreferences("voice_owner", MODE_PRIVATE).getString("status", "Ожидание не запущено")
+        handler.removeCallbacks(refreshStatus)
+        handler.post(refreshStatus)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(refreshStatus)
+        super.onPause()
     }
 }
