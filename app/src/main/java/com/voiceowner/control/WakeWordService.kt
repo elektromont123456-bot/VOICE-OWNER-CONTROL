@@ -18,7 +18,7 @@ class WakeWordService : Service() {
     private var recognizer: SpeechRecognizer? = null
     private val handler = Handler(Looper.getMainLooper())
     private var active = false
-    private val wakePhrase = "треш 26"
+    private var wakeWordDetected = false
 
     override fun onCreate() {
         super.onCreate()
@@ -28,11 +28,13 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(7, notification("Ожидание кодовой фразы «Треш 26»"))
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            saveStatus("На устройстве нет доступного сервиса распознавания речи")
+            saveStatus("Ошибка: на устройстве нет доступного сервиса распознавания речи")
             stopSelf()
             return START_NOT_STICKY
         }
         active = true
+        wakeWordDetected = false
+        saveStatus("Служба запущена. Подключаю распознавание речи…")
         beginListening()
         return START_STICKY
     }
@@ -43,25 +45,40 @@ class WakeWordService : Service() {
             recognizer?.destroy()
             recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
                 setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: android.os.Bundle?) { saveStatus("Слушаю кодовую фразу «Треш 26»") }
-                    override fun onBeginningOfSpeech() {}
+                    override fun onReadyForSpeech(params: android.os.Bundle?) {
+                        if (!wakeWordDetected) saveStatus("Микрофон слушает. Произнесите: «Треш 26»")
+                    }
+                    override fun onBeginningOfSpeech() {
+                        if (!wakeWordDetected) saveStatus("Речь услышана, распознаю…")
+                    }
                     override fun onRmsChanged(rmsdB: Float) {}
                     override fun onBufferReceived(buffer: ByteArray?) {}
-                    override fun onEndOfSpeech() {}
-                    override fun onError(error: Int) { scheduleRestart() }
+                    override fun onEndOfSpeech() {
+                        if (!wakeWordDetected) saveStatus("Речь закончилась. Проверяю распознанные слова…")
+                    }
+                    override fun onError(error: Int) {
+                        if (!wakeWordDetected) saveStatus("Ошибка распознавания: ${errorDescription(error)}. Повторяю прослушивание…")
+                        scheduleRestart(700)
+                    }
                     override fun onResults(results: android.os.Bundle?) {
                         val phrases = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                        if (phrases.any { it.lowercase(Locale("ru", "RU")).contains(wakePhrase) }) {
-                            saveStatus("Кодовая фраза обнаружена. Нужна отдельная проверка голоса владельца.")
-                            updateNotification("Кодовая фраза обнаружена; команды заблокированы до проверки владельца")
+                        val match = phrases.firstOrNull { isWakePhrase(it) }
+                        if (match != null) {
+                            reportDetected(match)
+                        } else if (!wakeWordDetected) {
+                            val heard = phrases.firstOrNull()
+                            saveStatus(if (heard.isNullOrBlank()) {
+                                "Речь не распознана. Проверьте язык распознавания и разрешение микрофона."
+                            } else {
+                                "Распознано: «$heard». Кодовая фраза не совпала. Ожидаю снова…"
+                            })
                         }
-                        scheduleRestart(350)
+                        scheduleRestart(450)
                     }
                     override fun onPartialResults(partialResults: android.os.Bundle?) {
                         val phrases = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION).orEmpty()
-                        if (phrases.any { it.lowercase(Locale("ru", "RU")).contains(wakePhrase) }) {
-                            saveStatus("Услышана кодовая фраза. Ожидается завершение распознавания.")
-                        }
+                        val match = phrases.firstOrNull { isWakePhrase(it) }
+                        if (match != null) reportDetected(match)
                     }
                     override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
                 })
@@ -69,13 +86,52 @@ class WakeWordService : Service() {
             val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, packageName)
             }
             recognizer?.startListening(request)
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            saveStatus("Не удалось запустить распознавание: ${e.message ?: "неизвестная ошибка"}")
             scheduleRestart(1500)
         }
+    }
+
+    private fun normalize(text: String): String {
+        return text.lowercase(Locale("ru", "RU"))
+            .replace('ё', 'е')
+            .replace("трэш", "треш")
+            .replace(Regex("[^а-яa-z0-9\\s]"), " ")
+            .replace(Regex("\\bдвадцать\\s+шесть\\b"), "26")
+            .replace(Regex("\\bдвадцатьшесть\\b"), "26")
+            .replace(Regex("\\bдва\\s+шесть\\b"), "26")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    private fun isWakePhrase(text: String): Boolean {
+        return Regex("\\bтреш\\s*26\\b").containsMatchIn(normalize(text))
+    }
+
+    private fun reportDetected(recognized: String) {
+        if (wakeWordDetected) return
+        wakeWordDetected = true
+        saveStatus("Кодовая фраза обнаружена: «$recognized». Проверка голоса владельца ещё не подключена; команды заблокированы.")
+        updateNotification("Кодовая фраза услышана; команды пока заблокированы")
+    }
+
+    private fun errorDescription(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO -> "ошибка аудио"
+        SpeechRecognizer.ERROR_CLIENT -> "ошибка клиента распознавания"
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "нет разрешения на микрофон"
+        SpeechRecognizer.ERROR_NETWORK -> "ошибка сети"
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "тайм-аут сети"
+        SpeechRecognizer.ERROR_NO_MATCH -> "не удалось разобрать речь"
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "распознаватель занят"
+        SpeechRecognizer.ERROR_SERVER -> "ошибка сервера распознавания"
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "не услышана речь"
+        else -> "код $error"
     }
 
     private fun scheduleRestart(delay: Long = 900) {
