@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Voice Owner Control</string>
+    <string name="accessibility_service_description">Голосовая навигация по Android: назад, домой, последние приложения, уведомления и прокрутка. Команды принимаются только после проверки владельца.</string>
+</resources>
