@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -42,25 +43,33 @@ class MainActivity : Activity() {
             setPadding(0, 28, 0, 28)
             text = "Ожидание не запущено"
         }
-        val info = TextView(this).apply {
-            textSize = 14f
-            text = "Кодовая фраза: «Треш 26»\n\nПриложение показывает, что именно распознал Android. Допускаются варианты «треш 26», «трэш 26» и «треш двадцать шесть». Проверка личности по тембру пока не подключена, поэтому команды телефона не выполняются."
-        }
         val start = Button(this).apply {
             text = "Запустить ожидание"
             setOnClickListener { requestAndStart() }
         }
         val stop = Button(this).apply {
-            text = "Остановить"
+            text = "Остановить ожидание"
             setOnClickListener {
                 stopService(Intent(this@MainActivity, WakeWordService::class.java))
                 status.text = "Ожидание остановлено"
             }
         }
+        val accessibility = Button(this).apply {
+            text = "Настроить управление экраном"
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            }
+        }
+        val info = TextView(this).apply {
+            textSize = 14f
+            setPadding(0, 20, 0, 0)
+            text = "Кодовая фраза: «Треш 26»\n\nПервый этап управления: назад, домой, последние приложения, уведомления, быстрые настройки и прокрутка. Для этого Android попросит отдельно включить службу специальных возможностей.\n\nВажно: кодовая фраза сама по себе не подтверждает личность. Голосовая проверка владельца ещё разрабатывается, поэтому команды пока остаются заблокированными."
+        }
         root.addView(title)
         root.addView(status)
         root.addView(start)
         root.addView(stop)
+        root.addView(accessibility)
         root.addView(info)
         setContentView(root)
     }
